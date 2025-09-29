@@ -25,6 +25,7 @@ pub struct u8x16(pub __m128i);
 #[derive(Clone, Copy)]
 pub struct u8x16(pub uint8x16_t);
 
+#[allow(non_camel_case_types)]
 #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[derive(Clone, Copy)]
 pub struct u8x16(pub [u8; 16]);
@@ -42,9 +43,11 @@ impl u8x16 {
         }
         #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
         {
+            let mut result = [0u8; 16];
             for i in 0..16 {
-                self.0[i] &= mask;
+                result[i] &= mask;
             }
+            Self(result)
         }
     }
 
