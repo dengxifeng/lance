@@ -35,6 +35,11 @@ pub struct f32x8(float32x4x2_t);
 #[derive(Clone, Copy)]
 pub struct f32x8(v8f32);
 
+#[allow(non_camel_case_types)]
+#[cfg(target_arch = "riscv64")]
+#[derive(Clone, Copy)]
+pub struct f32x8([f32; 8]);
+
 impl std::fmt::Debug for f32x8 {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         let mut arr = [0.0_f32; 8];
@@ -91,6 +96,31 @@ impl f32x8 {
             ];
             Self::load_unaligned(values.as_ptr())
         }
+
+        #[cfg(target_arch = "riscv64")]
+        unsafe {
+            let ptr = slice.as_ptr();
+
+            let values = [
+                *ptr.add(indices[0] as usize),
+                *ptr.add(indices[1] as usize),
+                *ptr.add(indices[2] as usize),
+                *ptr.add(indices[3] as usize),
+                *ptr.add(indices[4] as usize),
+                *ptr.add(indices[5] as usize),
+                *ptr.add(indices[6] as usize),
+                *ptr.add(indices[7] as usize),
+            ];
+            Self::load_unaligned(values.as_ptr())
+        }
+    }
+
+    #[inline]
+    pub fn as_array(&self) -> [f32; 8] {
+        #[cfg(target_arch = "riscv64")]
+        {
+            self.0
+        }
     }
 }
 
@@ -120,6 +150,10 @@ impl SIMD<f32, 8> for f32x8 {
         unsafe {
             Self(transmute(lasx_xvreplgr2vr_w(transmute(val))))
         }
+        #[cfg(target_arch = "riscv64")]
+        {
+            Self([val; 8])
+        }
     }
 
     fn zeros() -> Self {
@@ -132,6 +166,10 @@ impl SIMD<f32, 8> for f32x8 {
             Self::splat(0.0)
         }
         #[cfg(target_arch = "loongarch64")]
+        {
+            Self::splat(0.0)
+        }
+        #[cfg(target_arch = "riscv64")]
         {
             Self::splat(0.0)
         }
@@ -151,6 +189,14 @@ impl SIMD<f32, 8> for f32x8 {
         {
             Self(transmute(lasx_xvld::<0>(transmute(ptr))))
         }
+        #[cfg(target_arch = "riscv64")]
+        unsafe {
+            let mut arr = [0.0_f32; 8];
+            for i in 0..8 {
+                arr[i] = *ptr.add(i);
+            }
+            Self(arr)
+        }
     }
 
     #[inline]
@@ -167,6 +213,14 @@ impl SIMD<f32, 8> for f32x8 {
         {
             Self(transmute(lasx_xvld::<0>(transmute(ptr))))
         }
+        #[cfg(target_arch = "riscv64")]
+        unsafe {
+            let mut arr = [0.0_f32; 8];
+            for i in 0..8 {
+                arr[i] = *ptr.add(i);
+            }
+            Self(arr)
+        }
     }
 
     unsafe fn store(&self, ptr: *mut f32) {
@@ -182,6 +236,12 @@ impl SIMD<f32, 8> for f32x8 {
         unsafe {
             lasx_xvst::<0>(transmute(self.0), transmute(ptr));
         }
+        #[cfg(target_arch = "riscv64")]
+        unsafe {
+            for i in 0..8 {
+                *ptr.add(i) = self.as_array()[i];
+            }
+        }
     }
 
     unsafe fn store_unaligned(&self, ptr: *mut f32) {
@@ -196,6 +256,12 @@ impl SIMD<f32, 8> for f32x8 {
         #[cfg(target_arch = "loongarch64")]
         unsafe {
             lasx_xvst::<0>(transmute(self.0), transmute(ptr));
+        }
+        #[cfg(target_arch = "riscv64")]
+        unsafe {
+            for i in 0..8 {
+                *ptr.add(i) = self.as_array()[i];
+            }
         }
     }
 
@@ -222,6 +288,10 @@ impl SIMD<f32, 8> for f32x8 {
             vaddvq_f32(sum)
         }
         #[cfg(target_arch = "loongarch64")]
+        {
+            self.as_array().iter().sum()
+        }
+        #[cfg(target_arch = "riscv64")]
         {
             self.as_array().iter().sum()
         }
@@ -259,6 +329,10 @@ impl SIMD<f32, 8> for f32x8 {
             let m2 = lasx_xvfmin_s(transmute(m1), transmute(m2));
             transmute(lasx_xvpickve2gr_w::<0>(transmute(m2)))
         }
+        #[cfg(target_arch = "riscv64")]
+        {
+            *self.as_array().iter().min_by(|a, b| a.partial_cmp(b).unwrap()).unwrap()
+        }
     }
 
     fn min(&self, rhs: &Self) -> Self {
@@ -276,6 +350,14 @@ impl SIMD<f32, 8> for f32x8 {
         #[cfg(target_arch = "loongarch64")]
         unsafe {
             Self(lasx_xvfmin_s(self.0, rhs.0))
+        }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 8];
+            for i in 0..8 {
+                arr[i] = self.as_array()[i].min(rhs.as_array()[i]);
+            }
+            Self(arr)
         }
     }
 
@@ -310,6 +392,14 @@ impl SIMD<f32, 8> for f32x8 {
                 }
             }
         }
+        #[cfg(target_arch = "riscv64")]
+        unsafe {
+            for i in 0..8 {
+                if self.as_array().get_unchecked(i) == &val {
+                    return Some(i as i32);
+                }
+            }
+        }
         None
     }
 }
@@ -328,6 +418,18 @@ impl FloatSimd<f32, 8> for f32x8 {
         #[cfg(target_arch = "loongarch64")]
         unsafe {
             self.0 = lasx_xvfmadd_s(a.0, b.0, self.0);
+        }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 8];
+            let a_arr = a.as_array();
+            let b_arr = b.as_array();
+
+            for i in 0..8 {
+                arr[i] = self.as_array()[i] + a_arr[i] * b_arr[i];
+            }
+
+            *self = Self(arr);
         }
     }
 }
@@ -352,6 +454,14 @@ impl Add for f32x8 {
         unsafe {
             Self(lasx_xvfadd_s(self.0, rhs.0))
         }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 8];
+            for i in 0..8 {
+                arr[i] = self.as_array()[i] + rhs.as_array()[i];
+            }
+            Self(arr)
+        }
     }
 }
 
@@ -370,6 +480,14 @@ impl AddAssign for f32x8 {
         #[cfg(target_arch = "loongarch64")]
         unsafe {
             self.0 = lasx_xvfadd_s(self.0, rhs.0);
+        }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 8];
+            for i in 0..8 {
+                arr[i] = self.as_array()[i] + rhs.as_array()[i];
+            }
+            *self = Self(arr);
         }
     }
 }
@@ -394,6 +512,14 @@ impl Sub for f32x8 {
         unsafe {
             Self(lasx_xvfsub_s(self.0, rhs.0))
         }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 8];
+            for i in 0..8 {
+                arr[i] = self.as_array()[i] - rhs.as_array()[i];
+            }
+            Self(arr)
+        }
     }
 }
 
@@ -412,6 +538,14 @@ impl SubAssign for f32x8 {
         #[cfg(target_arch = "loongarch64")]
         unsafe {
             self.0 = lasx_xvfsub_s(self.0, rhs.0);
+        }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 8];
+            for i in 0..8 {
+                arr[i] = self.as_array()[i] - rhs.as_array()[i];
+            }
+            *self = Self(arr);
         }
     }
 }
@@ -435,6 +569,14 @@ impl Mul for f32x8 {
         #[cfg(target_arch = "loongarch64")]
         unsafe {
             Self(lasx_xvfmul_s(self.0, rhs.0))
+        }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 8];
+            for i in 0..8 {
+                arr[i] = self.as_array()[i] * rhs.as_array()[i];
+            }
+            Self(arr)
         }
     }
 }
@@ -461,6 +603,11 @@ pub struct f32x16(float32x4x4_t);
 #[derive(Clone, Copy)]
 pub struct f32x16(v8f32, v8f32);
 
+#[allow(non_camel_case_types)]
+#[cfg(target_arch = "riscv64")]
+#[derive(Clone, Copy)]
+pub struct f32x16([f32; 16]);
+
 impl std::fmt::Debug for f32x16 {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         let mut arr = [0.0_f32; 16];
@@ -480,6 +627,16 @@ impl From<&[f32]> for f32x16 {
 impl<'a> From<&'a [f32; 16]> for f32x16 {
     fn from(value: &'a [f32; 16]) -> Self {
         unsafe { Self::load_unaligned(value.as_ptr()) }
+    }
+}
+
+impl f32x16 {
+    #[inline]
+    pub fn as_array(&self) -> [f32; 16] {
+        #[cfg(target_arch = "riscv64")]
+        {
+            self.0
+        }
     }
 }
 
@@ -510,6 +667,10 @@ impl SIMD<f32, 16> for f32x16 {
                 transmute(lasx_xvreplgr2vr_w(transmute(val))),
             )
         }
+        #[cfg(target_arch = "riscv64")]
+        {
+            Self([val; 16])
+        }
     }
 
     #[inline]
@@ -527,6 +688,10 @@ impl SIMD<f32, 16> for f32x16 {
             Self::splat(0.0)
         }
         #[cfg(target_arch = "loongarch64")]
+        {
+            Self::splat(0.0)
+        }
+        #[cfg(target_arch = "riscv64")]
         {
             Self::splat(0.0)
         }
@@ -553,6 +718,14 @@ impl SIMD<f32, 16> for f32x16 {
                 transmute(lasx_xvld::<32>(transmute(ptr))),
             )
         }
+        #[cfg(target_arch = "riscv64")]
+        unsafe {
+            let mut arr = [0.0_f32; 16];
+            for i in 0..16 {
+                arr[i] = *ptr.add(i);
+            }
+            Self(arr)
+        }
     }
 
     #[inline]
@@ -576,6 +749,14 @@ impl SIMD<f32, 16> for f32x16 {
                 transmute(lasx_xvld::<32>(transmute(ptr))),
             )
         }
+        #[cfg(target_arch = "riscv64")]
+        unsafe {
+            let mut arr = [0.0_f32; 16];
+            for i in 0..16 {
+                arr[i] = *ptr.add(i);
+            }
+            Self(arr)
+        }
     }
 
     #[inline]
@@ -598,6 +779,12 @@ impl SIMD<f32, 16> for f32x16 {
             lasx_xvst::<0>(transmute(self.0), transmute(ptr));
             lasx_xvst::<32>(transmute(self.1), transmute(ptr));
         }
+        #[cfg(target_arch = "riscv64")]
+        unsafe {
+            for i in 0..16 {
+                *ptr.add(i) = self.as_array()[i];
+            }
+        }
     }
 
     #[inline]
@@ -619,6 +806,12 @@ impl SIMD<f32, 16> for f32x16 {
         {
             lasx_xvst::<0>(transmute(self.0), transmute(ptr));
             lasx_xvst::<32>(transmute(self.1), transmute(ptr));
+        }
+        #[cfg(target_arch = "riscv64")]
+        unsafe {
+            for i in 0..16 {
+                *ptr.add(i) = self.as_array()[i];
+            }
         }
     }
 
@@ -650,6 +843,10 @@ impl SIMD<f32, 16> for f32x16 {
             vaddvq_f32(sum1)
         }
         #[cfg(target_arch = "loongarch64")]
+        {
+            self.as_array().iter().sum()
+        }
+        #[cfg(target_arch = "riscv64")]
         {
             self.as_array().iter().sum()
         }
@@ -691,6 +888,10 @@ impl SIMD<f32, 16> for f32x16 {
             let m1 = lasx_xvfmin_s(transmute(m1), transmute(m2));
             transmute(lasx_xvpickve2gr_w::<0>(transmute(m1)))
         }
+        #[cfg(target_arch = "riscv64")]
+        {
+            *self.as_array().iter().min_by(|a, b| a.partial_cmp(b).unwrap()).unwrap()
+        }
     }
 
     #[inline]
@@ -715,6 +916,14 @@ impl SIMD<f32, 16> for f32x16 {
         #[cfg(target_arch = "loongarch64")]
         unsafe {
             Self(lasx_xvfmin_s(self.0, rhs.0), lasx_xvfmin_s(self.1, rhs.1))
+        }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 16];
+            for i in 0..16 {
+                arr[i] = self.as_array()[i].min(rhs.as_array()[i]);
+            }
+            Self(arr)
         }
     }
 
@@ -768,6 +977,15 @@ impl SIMD<f32, 16> for f32x16 {
             }
             None
         }
+        #[cfg(target_arch = "riscv64")]
+        unsafe {
+            for i in 0..16 {
+                if self.as_array().get_unchecked(i) == &val {
+                    return Some(i as i32);
+                }
+            }
+            None
+        }
     }
 }
 
@@ -794,6 +1012,16 @@ impl FloatSimd<f32, 16> for f32x16 {
         unsafe {
             self.0 = lasx_xvfmadd_s(a.0, b.0, self.0);
             self.1 = lasx_xvfmadd_s(a.1, b.1, self.1);
+        }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 16];
+            let a_arr = a.as_array();
+            let b_arr = b.as_array();
+            for i in 0..16 {
+                arr[i] = self.as_array()[i] + a_arr[i] * b_arr[i];
+            }
+            *self = Self(arr);
         }
     }
 }
@@ -824,6 +1052,14 @@ impl Add for f32x16 {
         unsafe {
             Self(lasx_xvfadd_s(self.0, rhs.0), lasx_xvfadd_s(self.1, rhs.1))
         }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 16];
+            for i in 0..16 {
+                arr[i] = self.as_array()[i] + rhs.as_array()[i];
+            }
+            Self(arr)
+        }
     }
 }
 
@@ -850,6 +1086,14 @@ impl AddAssign for f32x16 {
         unsafe {
             self.0 = lasx_xvfadd_s(self.0, rhs.0);
             self.1 = lasx_xvfadd_s(self.1, rhs.1);
+        }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 16];
+            for i in 0..16 {
+                arr[i] = self.as_array()[i] + rhs.as_array()[i];
+            }
+            *self = Self(arr);
         }
     }
 }
@@ -880,6 +1124,14 @@ impl Mul for f32x16 {
         unsafe {
             Self(lasx_xvfmul_s(self.0, rhs.0), lasx_xvfmul_s(self.1, rhs.1))
         }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 16];
+            for i in 0..16 {
+                arr[i] = self.as_array()[i] * rhs.as_array()[i];
+            }
+            Self(arr)
+        }
     }
 }
 
@@ -909,6 +1161,14 @@ impl Sub for f32x16 {
         unsafe {
             Self(lasx_xvfsub_s(self.0, rhs.0), lasx_xvfsub_s(self.1, rhs.1))
         }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 16];
+            for i in 0..16 {
+                arr[i] = self.as_array()[i] - rhs.as_array()[i];
+            }
+            Self(arr)
+        }
     }
 }
 
@@ -935,6 +1195,14 @@ impl SubAssign for f32x16 {
         unsafe {
             self.0 = lasx_xvfsub_s(self.0, rhs.0);
             self.1 = lasx_xvfsub_s(self.1, rhs.1);
+        }
+        #[cfg(target_arch = "riscv64")]
+        {
+            let mut arr = [0.0_f32; 16];
+            for i in 0..16 {
+                arr[i] = self.as_array()[i] - rhs.as_array()[i];
+            }
+            *self = Self(arr);
         }
     }
 }
