@@ -58,6 +58,10 @@ pub static SIMD_SUPPORT: LazyLock<SimdSupport> = LazyLock::new(|| {
             SimdSupport::None
         }
     }
+    #[cfg(target_arch = "riscv64")]
+    {
+        SimdSupport::None
+    }
 });
 
 #[cfg(target_arch = "x86_64")]

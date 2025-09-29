@@ -82,6 +82,8 @@ fn main() -> Result<(), String> {
         // Build a version with LSX and LASX
         build_f16_with_flags("lsx", &["-mlsx"]).unwrap();
         build_f16_with_flags("lasx", &["-mlasx"]).unwrap();
+    } else if target_arch == "riscv64" {
+        build_f16_with_flags("rvv", &["-march=rv64gcv"]).unwrap();
     } else {
         // Only error if fp16kernels was explicitly requested on unsupported platform.
         // This allows builds on iOS, Android, etc. when the feature is disabled.
